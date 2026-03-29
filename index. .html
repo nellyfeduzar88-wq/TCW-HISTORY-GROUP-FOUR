@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TCW & HISTORY | Activities Compilation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,700&display=swap');
+        
+        :root { 
+            --primary: #8B5A2B; 
+            --accent: #D4A373; 
+            --coquette-pink: #FFD1DC;
+            --bg: #FDFBF7; 
+        }
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: var(--bg); 
+            color: #3D2B1F; 
+            margin: 0; 
+        }
+        
+        .serif { font-family: 'Playfair Display', serif; }
+        
+        @keyframes reveal { 
+            from { opacity: 0; transform: translateY(15px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .animate-reveal { animation: reveal 0.6s ease-out forwards; }
+        .animate-float { animation: float 4s ease-in-out infinite; }
+        
+        .glass { 
+            background: rgba(255, 255, 255, 0.7); 
+            backdrop-filter: blur(10px); 
+            border: 1px solid rgba(255, 209, 220, 0.5); 
+            box-shadow: 0 10px 30px rgba(139, 90, 43, 0.05);
+        }
+        
+        .coquette-card { 
+            transition: all 0.3s ease; 
+            border-bottom: 3px solid var(--coquette-pink);
+        }
+        
+        .coquette-card:hover { 
+            transform: translateY(-5px); 
+            background: white;
+            border-bottom-color: #ffb1c1;
+        }
+
+        .heart-bg {
+            position: fixed;
+            pointer-events: none;
+            color: var(--coquette-pink);
+            opacity: 0.3;
+            z-index: -1;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+        const appId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'tcw-history-group-4-final';
+        const initialToken = window.__initial_auth_token;
+        
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let state = {
+            view: 'landing',
+            subView: 'files',
+            user: null,
+            assets: [],
+            isUploading: false,
+            members: [
+                { name: "Edzel Cabesada", fb: "https://www.facebook.com/edzel.namoco.cabesada" },
+                { name: "Rj Valida", fb: "https://www.facebook.com/rj.valida.5" },
+                { name: "Fiona Tisado", fb: "https://www.facebook.com/notfiownie" },
+                { name: "Nelly Fe Duzar", fb: "https://www.facebook.com/nellyxienn" },
+                { name: "Charmille Narita", fb: "https://www.facebook.com/chrmllnrt" },
+                { name: "Lea Manatad", fb: "https://www.facebook.com/learocel.manatad.9" },
+                { name: "Princess Animos", fb: "https://www.facebook.com/Princess.Nicole.Animos" },
+                { name: "Marco Molon", fb: "https://www.facebook.com/marco.molon.2025" },
+                { name: "Silah Ripalda", fb: "https://www.facebook.com/glynsilahripalda" }
+            ]
+        };
+
+        window.setView = (v) => { state.view = v; render(); };
+        window.setSubView = (sv) => { state.subView = sv; render(); };
+
+        async function init() {
+            render(); 
+            try {
+                if (initialToken) { await signInWithCustomToken(auth, initialToken); } 
+                else { await signInAnonymously(auth); }
+            } catch (err) { console.error("Auth failed:", err); }
+
+            onAuthStateChanged(auth, (user) => {
+                state.user = user;
+                if (user) {
+                    const assetsRef = collection(db, 'artifacts', appId, 'public', 'data', 'assets');
+                    onSnapshot(assetsRef, (snapshot) => {
+                        state.assets = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        render();
+                    }, (error) => console.error("Firestore Sync Error:", error));
+                } else { render(); }
+            });
+        }
+
+        window.handleUpload = async (e) => {
+            if (!state.user) return;
+            const files = Array.from(e.target.files);
+            if (files.length === 0) return;
+            state.isUploading = true;
+            render();
+            const assetsRef = collection(db, 'artifacts', appId, 'public', 'data', 'assets');
+            for (const file of files) {
+                const reader = new FileReader();
+                reader.onload = async (event) => {
+                    try {
+                        await addDoc(assetsRef, {
+                            name: file.name,
+                            type: state.subView === 'files' ? 'file' : 'video',
+                            url: event.target.result,
+                            date: new Date().toLocaleDateString(),
+                            size: (file.size / 1024).toFixed(1) + ' KB',
+                            timestamp: serverTimestamp(),
+                            uploadedBy: state.user.uid
+                        });
+                    } catch (err) { console.error("Upload failed:", err); }
+                };
+                reader.readAsDataURL(file);
+            }
+            state.isUploading = false;
+        };
+
+        window.deleteAsset = async (id) => {
+            if (!state.user || !confirm("Are you sure you want to remove this file?")) return;
+            try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'assets', id)); } 
+            catch (err) { console.error("Delete failed:", err); }
+        };
+
+        function render() {
+            const root = document.getElementById('root');
+            if (!state.user) {
+                root.innerHTML = `<div class="min-h-screen flex items-center justify-center text-[#D4A373]"><i data-lucide="heart" class="w-10 h-10 animate-pulse fill-current"></i></div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            const filteredAssets = state.assets.filter(a => a.type === (state.subView === 'files' ? 'file' : 'video'));
+
+            root.innerHTML = `
+                <div class="min-h-screen flex flex-col relative">
+                    <div class="heart-bg top-20 left-10 animate-float"><i data-lucide="heart" class="w-16 h-16 fill-current"></i></div>
+                    <div class="heart-bg bottom-40 right-20 animate-float" style="animation-delay: 2s;"><i data-lucide="heart" class="w-12 h-12 fill-current"></i></div>
+
+                    <nav class="fixed top-0 w-full z-50 bg-[#FDFBF7]/90 backdrop-blur-sm border-b border-[#FFD1DC] px-6 py-4 flex justify-between items-center">
+                        <div onclick="setView('landing')" class="flex items-center gap-2 cursor-pointer group">
+                            <div class="bg-[#8B5A2B] text-white p-2 rounded-xl group-hover:rotate-12 transition-transform">
+                                <i data-lucide="scroll" class="w-5 h-5"></i>
+                            </div>
+                            <span class="serif text-xl font-bold tracking-tight uppercase">TCW <span class="text-[#D4A373]">& HISTORY</span></span>
+                        </div>
+                        <div class="flex items-center gap-6 md:gap-12">
+                            <button onclick="setView('members')" class="text-[10px] tracking-widest font-black ${state.view === 'members' ? 'text-[#D4A373]' : 'text-[#8B5A2B]/60'} uppercase">Members</button>
+                            <button onclick="setView('activities')" class="text-[10px] tracking-widest font-black ${state.view === 'activities' ? 'text-[#D4A373]' : 'text-[#8B5A2B]/60'} uppercase">Activities</button>
+                        </div>
+                    </nav>
+
+                    <main class="pt-32 pb-20 px-6 flex-grow max-w-7xl mx-auto w-full">
+                        ${state.view === 'landing' ? renderLanding() : ''}
+                        ${state.view === 'members' ? renderMembers() : ''}
+                        ${state.view === 'activities' ? renderActivities(filteredAssets) : ''}
+                    </main>
+
+                    <footer class="py-12 text-center opacity-40">
+                        <p class="text-[9px] font-black text-[#8B5A2B] tracking-[0.5em] uppercase">𝜗𝜚 Group 4 • Persistent Cloud Storage Active 𝜗𝜚</p>
+                    </footer>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function renderLanding() {
+            return `
+                <div class="text-center animate-reveal">
+                    <div class="inline-block px-4 py-1 rounded-full bg-[#FFD1DC]/40 text-[#8B5A2B] text-[10px] font-black mb-6 border border-[#FFD1DC] uppercase tracking-widest italic">
+                        𝜗𝜚 ACTIVITIES COMPILATION
+                    </div>
+                    <h1 class="serif text-6xl md:text-8xl mb-4 leading-tight">Project <br><span class="italic text-[#D4A373]">Repository</span></h1>
+                    <div class="flex justify-center gap-2 text-[#FFD1DC] mb-12">
+                        <i data-lucide="heart" class="w-5 h-5 fill-current"></i>
+                        <i data-lucide="heart" class="w-5 h-5 fill-current"></i>
+                        <i data-lucide="heart" class="w-5 h-5 fill-current"></i>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                        <div onclick="setView('members')" class="glass p-12 rounded-[40px] coquette-card cursor-pointer group">
+                            <div class="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-[#D4A373] mb-6 mx-auto group-hover:scale-110 transition-transform"><i data-lucide="users-round" class="w-8 h-8"></i></div>
+                            <h3 class="serif text-3xl">Group Members</h3>
+                            <p class="text-[10px] font-bold text-[#8B5A2B]/40 uppercase tracking-widest mt-2">Connect via Facebook</p>
+                        </div>
+                        <div onclick="setView('activities')" class="glass p-12 rounded-[40px] coquette-card cursor-pointer group">
+                            <div class="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-[#D4A373] mb-6 mx-auto group-hover:scale-110 transition-transform"><i data-lucide="archive" class="w-8 h-8"></i></div>
+                            <h3 class="serif text-3xl">Activities</h3>
+                            <p class="text-[10px] font-bold text-[#8B5A2B]/40 uppercase tracking-widest mt-2">Permanent Storage</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMembers() {
+            return `
+                <div class="animate-reveal">
+                    <div class="flex items-center gap-4 mb-10">
+                        <h2 class="serif text-5xl">Collaborators</h2>
+                        <i data-lucide="heart" class="w-6 h-6 text-[#FFD1DC] fill-current animate-float"></i>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        ${state.members.map(m => `
+                            <div class="glass p-8 rounded-[30px] coquette-card group">
+                                <div class="flex items-center justify-between mb-6">
+                                    <div class="w-12 h-12 bg-[#FFD1DC]/30 rounded-full flex items-center justify-center text-[#8B5A2B] italic font-serif">𝜗𝜚</div>
+                                    <i data-lucide="heart" class="w-4 h-4 text-[#FFD1DC] fill-current opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                                </div>
+                                <h3 class="text-xl font-bold mb-6">${m.name}</h3>
+                                <a href="${m.fb}" target="_blank" class="w-full flex items-center justify-center gap-2 bg-[#1877F2] text-white py-3 rounded-xl font-bold text-xs hover:brightness-110 transition-all">
+                                    <i data-lucide="facebook" class="w-4 h-4"></i> FACEBOOK
+                                </a>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderActivities(assets) {
+            return `
+                <div class="animate-reveal">
+                    <div class="flex flex-col md:flex-row gap-8">
+                        <div class="md:w-64 flex flex-row md:flex-col gap-3">
+                            <button onclick="setSubView('files')" class="flex-1 p-5 rounded-3xl flex items-center gap-3 transition-all ${state.subView === 'files' ? 'bg-[#8B5A2B] text-white shadow-lg' : 'glass text-[#8B5A2B]'}">
+                                <i data-lucide="file" class="w-5 h-5"></i> <span class="font-bold text-xs uppercase tracking-widest">FILES</span>
+                            </button>
+                            <button onclick="setSubView('videos')" class="flex-1 p-5 rounded-3xl flex items-center gap-3 transition-all ${state.subView === 'videos' ? 'bg-[#8B5A2B] text-white shadow-lg' : 'glass text-[#8B5A2B]'}">
+                                <i data-lucide="camera" class="w-5 h-5"></i> <span class="font-bold text-xs uppercase tracking-widest">MEDIA</span>
+                            </button>
+                        </div>
+                        
+                        <div class="flex-1 glass p-8 rounded-[40px]">
+                            <div class="flex justify-between items-center mb-10">
+                                <h2 class="serif text-4xl capitalize">${state.subView}</h2>
+                                <label class="bg-[#D4A373] text-white px-6 py-3 rounded-2xl font-bold text-[10px] tracking-widest cursor-pointer hover:bg-[#8B5A2B] transition-all flex items-center gap-2 shadow-md">
+                                    <i data-lucide="${state.isUploading ? 'refresh-cw' : 'plus'}" class="w-4 h-4 ${state.isUploading ? 'animate-spin' : ''}"></i> 
+                                    ${state.isUploading ? 'SAVING...' : 'ADD NEW'}
+                                    <input type="file" class="hidden" multiple onchange="handleUpload(event)">
+                                </label>
+                            </div>
+
+                            <div class="space-y-4">
+                                ${assets.map(a => `
+                                    <div class="bg-white/60 border border-[#FFD1DC]/30 p-4 rounded-2xl flex items-center justify-between group hover:bg-white transition-all">
+                                        <div class="flex items-center gap-4 min-w-0">
+                                            <div class="p-3 bg-[#FDFBF7] rounded-xl text-[#D4A373]"><i data-lucide="${a.type === 'file' ? 'file-text' : 'video'}" class="w-5 h-5"></i></div>
+                                            <div class="min-w-0">
+                                                <p class="font-bold text-sm truncate pr-4">${a.name}</p>
+                                                <p class="text-[9px] font-black text-[#8B5A2B]/40 uppercase">${a.date} • ${a.size}</p>
+                                            </div>
+                                        </div>
+                                        <div class="flex gap-1">
+                                            <a href="${a.url}" download="${a.name}" class="p-2 text-[#D4A373] hover:text-[#8B5A2B]"><i data-lucide="download" class="w-4 h-4"></i></a>
+                                            <button onclick="deleteAsset('${a.id}')" class="p-2 text-red-200 hover:text-red-500"><i data-lucide="trash" class="w-4 h-4"></i></button>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                                ${assets.length === 0 ? `
+                                    <div class="py-20 text-center opacity-20 flex flex-col items-center gap-3">
+                                        <i data-lucide="heart" class="w-10 h-10 fill-current"></i>
+                                        <p class="text-xs font-bold tracking-widest uppercase italic">The repository is safe and empty.</p>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
